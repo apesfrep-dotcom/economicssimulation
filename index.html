@@ -375,6 +375,7 @@ function capText(parts){ return parts.map(p => typeof p==='string' ? (LINES[p]||
 function say(parts){
   parts = parts.filter(Boolean); lastSay = parts; const my = ++sayToken;
   if (curAudio){ curAudio.pause(); curAudio = null; }
+  try{ speechSynthesis.cancel(); }catch(e){}
   $('#capText').textContent = capText(parts);
   if (!parts.length) return Promise.resolve(true);
   $('#capBtn').classList.add('talking'); music.volume = MUSIC_DUCK;
@@ -387,8 +388,11 @@ function say(parts){
         if (!soundOn){ setTimeout(res, 250); return; }
         const a = new Audio(`audio/n/${id}.mp3`); curAudio = a;
         let done=false; const fin=()=>{ if(!done){done=true; res();} };
-        a.onended = fin; a.onerror = () => fallbackSpeak(p, fin);
-        a.play().catch(() => fallbackSpeak(p, fin));
+        /* Only fall back to the built-in voice if this line is still the current one. A clip that was
+           interrupted by the next line also rejects play(), and must stay silent. */
+        const miss = () => { if (my === sayToken && curAudio === a) fallbackSpeak(p, fin); else fin(); };
+        a.onended = fin; a.onerror = miss;
+        a.play().catch(miss);
         setTimeout(fin, 30000);
       });
     }
