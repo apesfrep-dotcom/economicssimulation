@@ -210,6 +210,23 @@ svg.line{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .upg{display:flex;gap:1.6cqh}
 .upg .card{width:auto;flex:1}
 .upg .card .pic{height:15cqh}
+.intro{left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;padding:2.4cqh 3.4cqh;z-index:64}
+.intro .k{font-size:3.2cqh;font-weight:800;opacity:.7;letter-spacing:.3cqh}
+.intro .t{font-size:5cqh;font-weight:800;line-height:1.1}
+.irow{display:flex;gap:2cqh;justify-content:center;margin:1.6cqh 0}
+.ipic{width:26cqh;height:19cqh;border-radius:1.6cqh;border:.4cqh solid #13232c;background:#eef6fa center/cover no-repeat}
+.ipic.c{background-size:contain;background-origin:content-box;padding:1.2cqh}
+.ipic.r{width:19cqh;border-radius:50%}
+.istep{font-size:3.2cqh;font-weight:800;display:flex;flex-direction:column;align-items:center;gap:.6cqh}
+.lbday{flex:1;border:.4cqh solid #13232c;border-radius:1.6cqh;background:#fff;padding:.8cqh .4cqh;font-size:2.4cqh;font-weight:800;line-height:1.1;box-shadow:0 .5cqh 0 #13232c}
+.lbday img{width:13cqh;height:13cqh;border-radius:1cqh;display:block;margin:0 auto .4cqh}
+.lbday .p{font-size:4.6cqh}
+.lbday{padding:1.6cqh .4cqh!important;font-size:3cqh!important}
+.lbday.sel,.lbpic.sel{background:#fff3c4;outline:.8cqh solid #ffcf3f}
+.lbpic{width:42cqh;border:.45cqh solid #13232c;border-radius:2cqh;background:#fff;padding:0;overflow:hidden;font-size:3.2cqh;font-weight:800;box-shadow:0 .6cqh 0 #13232c;position:relative}
+.lbpic .pic{height:24cqh;background:center/cover no-repeat}
+.lbpic .ck{position:absolute;right:1cqh;top:1cqh;font-size:5cqh;display:none}
+.lbpic.show .ck{display:block}
 .night{position:absolute;inset:0;z-index:62;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2cqh;background:#0d1b23d0;color:#fff;text-align:center}
 .night .moon{font-size:12cqh;line-height:1}
 .night .fc{display:flex;gap:3cqh;align-items:center;background:#fffdf6;color:#13232c;border:.45cqh solid #13232c;border-radius:2.4cqh;padding:1.6cqh 2.6cqh;box-shadow:0 .7cqh 0 #13232c;max-width:110cqh;text-align:left}
@@ -311,14 +328,44 @@ function audioInit(){ if(!actx){ try{ actx=new (window.AudioContext||window.webk
 function tone(f,at,d,type,v){ if(!actx||!soundOn) return; try{ const o=actx.createOscillator(),g=actx.createGain(),t=actx.currentTime+at;
   o.type=type||'sine'; o.frequency.setValueAtTime(f,t); g.gain.setValueAtTime(.0001,t); g.gain.exponentialRampToValueAtTime(v||.12,t+.02);
   g.gain.exponentialRampToValueAtTime(.0001,t+d); o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t+d+.05);}catch(e){} }
+let noiseBuf = null;
+function getNoise(){ if(!noiseBuf && actx){ noiseBuf = actx.createBuffer(1, actx.sampleRate*2, actx.sampleRate); const d=noiseBuf.getChannelData(0); for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1; } return noiseBuf; }
+/* filtered noise burst: type lowpass/highpass/bandpass, frequency can sweep from f0 to f1 */
+function noise(at,d,v,type,f0,f1,q){ if(!actx||!soundOn) return; try{ const src=actx.createBufferSource(); src.buffer=getNoise(); const fl=actx.createBiquadFilter(), g=actx.createGain(), t=actx.currentTime+at;
+  fl.type=type||'bandpass'; fl.Q.value=q||1; fl.frequency.setValueAtTime(f0,t); if(f1) fl.frequency.exponentialRampToValueAtTime(f1,t+d);
+  g.gain.setValueAtTime(.0001,t); g.gain.exponentialRampToValueAtTime(v,t+Math.min(.02,d/3)); g.gain.exponentialRampToValueAtTime(.0001,t+d);
+  src.connect(fl); fl.connect(g); g.connect(actx.destination); src.start(t, Math.random()); src.stop(t+d+.05);}catch(e){} }
+/* a struck bell: several ringing partials */
+function bellTone(f,at,d,v){ [[1,1],[2.76,.5],[5.4,.25],[8.93,.12]].forEach(([m,a])=>tone(f*m,at,d/(m>2?2:1),'sine',v*a)); }
+/* a sliding pitch, for pops and sighs */
+function glide(f0,f1,at,d,type,v){ if(!actx||!soundOn) return; try{ const o=actx.createOscillator(),g=actx.createGain(),t=actx.currentTime+at; o.type=type||'sine';
+  o.frequency.setValueAtTime(f0,t); o.frequency.exponentialRampToValueAtTime(f1,t+d); g.gain.setValueAtTime(.0001,t); g.gain.exponentialRampToValueAtTime(v,t+.015); g.gain.exponentialRampToValueAtTime(.0001,t+d);
+  o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t+d+.05);}catch(e){} }
 const sfx = {
-  click(){tone(620,0,.07,'triangle',.08);}, bell(){tone(1568,0,.6,'sine',.12);tone(1175,.16,.7,'sine',.1);},
-  cash(){tone(2093,0,.06,'square',.04);tone(2637,.06,.18,'square',.04);tone(1319,0,.25,'triangle',.07);},
-  sad(){tone(392,0,.18,'sine',.06);tone(311,.16,.3,'sine',.06);}, tick(){tone(1800,0,.04,'triangle',.04);},
-  whoosh(){tone(600,0,.25,'sawtooth',.025);tone(300,.05,.3,'sawtooth',.025);}, pop(){tone(880,0,.08,'sine',.08);},
-  ding(){[784,988,1175,1568].forEach((f,i)=>tone(f,i*.09,.35,'triangle',.09));},
-  fanfare(){[523,659,784,1047,784,1047].forEach((f,i)=>tone(f,i*.14,.3,'triangle',.12));}, night(){tone(392,0,.5,'sine',.08);tone(294,.3,.8,'sine',.08);}
+  click(){ noise(0,.03,.05,'highpass',2500); tone(700,0,.05,'triangle',.05); },
+  bell(){ bellTone(1320,0,.9,.07); bellTone(1320,.22,1.1,.06); },                       // shop door bell: ding-ding
+  cash(){ noise(0,.05,.07,'highpass',3000); noise(.05,.12,.04,'bandpass',900,300,2); bellTone(2100,.1,.5,.045); bellTone(2640,.16,.6,.04); },   // cha-ching
+  tick(){ bellTone(3200+Math.random()*600,0,.12,.022); },                                  // coin clink
+  sad(){ glide(420,300,0,.28,'sine',.06); glide(330,235,.2,.38,'sine',.05); },             // soft "aww"
+  whoosh(){ noise(0,.28,.05,'bandpass',400,2400,1.2); },                                   // paper sliding
+  pop(){ glide(520,1100,0,.07,'sine',.07); },
+  ding(){ [784,988,1175,1568].forEach((f,i)=>bellTone(f,i*.09,.6,.045)); },
+  fanfare(){ [523,659,784,1047].forEach((f,i)=>{ tone(f,i*.13,.28,'triangle',.09); tone(f*2,i*.13,.2,'sine',.03); }); [523,659,784,1047].forEach(f=>tone(f,.56,.9,'triangle',.06)); noise(.56,.5,.03,'highpass',5000); },
+  night(){ bellTone(660,0,1.2,.05); bellTone(494,.35,1.5,.05); for(let i=0;i<4;i++) tone(4200,1+i*.09,.05,'sine',.012); },   // lullaby chime and a cricket
+  walkup(){ noise(0,.05,.02,'lowpass',300); noise(.22,.05,.02,'lowpass',260); },          // footsteps
+  page(){ noise(0,.18,.04,'bandpass',1800,700,1); }
 };
+/* looping background ambience (rain, festival crowd); stops whenever the screen changes */
+let amb = null;
+function ambStart(kind){ ambStop(); if(!actx||!soundOn) return; try{
+  const src=actx.createBufferSource(); src.buffer=getNoise(); src.loop=true; const g=actx.createGain(); g.gain.value=.0001;
+  const f1=actx.createBiquadFilter(), f2=actx.createBiquadFilter(); let lfo=null;
+  if(kind==='rain'){ f1.type='highpass'; f1.frequency.value=900; f2.type='lowpass'; f2.frequency.value=7000; g.gain.exponentialRampToValueAtTime(.05, actx.currentTime+1.5); }
+  else { f1.type='bandpass'; f1.frequency.value=600; f1.Q.value=.6; f2.type='lowpass'; f2.frequency.value=1500; g.gain.exponentialRampToValueAtTime(.045, actx.currentTime+1.5);
+    lfo=actx.createOscillator(); const lg=actx.createGain(); lfo.frequency.value=.35; lg.gain.value=.018; lfo.connect(lg); lg.connect(g.gain); lfo.start(); }
+  src.connect(f1); f1.connect(f2); f2.connect(g); g.connect(actx.destination); src.start(); amb={src,g,lfo};
+}catch(e){} }
+function ambStop(){ if(!amb) return; const a=amb; amb=null; try{ a.g.gain.cancelScheduledValues(actx.currentTime); a.g.gain.setTargetAtTime(.0001, actx.currentTime, .2); setTimeout(()=>{ try{a.src.stop(); a.lfo&&a.lfo.stop();}catch(e){} }, 900); }catch(e){} }
 
 /* ================= narrator =================
    say() takes line ids and {n:amount} parts, plays the recorded clips in order and shows the words as captions. */
@@ -363,11 +410,11 @@ function hush(){ try{ speechSynthesis.cancel(); }catch(e){} sayToken++; if(curAu
 $('#capBtn').onclick = () => { audioInit(); if (lastSay.length) say(lastSay.slice()); };
 function goFull(){ try{ const el=document.documentElement; (el.requestFullscreen||el.webkitRequestFullscreen).call(el).catch(()=>{}); }catch(e){} }
 $('#hFull').onclick = () => { if (document.fullscreenElement) document.exitFullscreen().catch(()=>{}); else goFull(); };
-$('#hMute').onclick = () => { soundOn=!soundOn; $('#hMute').textContent = soundOn?'🔊':'🔇'; if(!soundOn){ hush(); music.pause(); } else { audioInit(); } };
+$('#hMute').onclick = () => { soundOn=!soundOn; $('#hMute').textContent = soundOn?'🔊':'🔇'; if(!soundOn){ hush(); music.pause(); ambStop(); } else { audioInit(); } };
 
 /* ================= helpers ================= */
 let screenTok = 0, timers = [];
-function screen(html){ screenTok++; timers.forEach(clearTimeout); timers=[]; scene.innerHTML = html; return screenTok; }
+function screen(html){ ambStop(); screenTok++; timers.forEach(clearTimeout); timers=[]; scene.innerHTML = html; return screenTok; }
 function later(fn, ms){ const my=screenTok; timers.push(setTimeout(()=>{ if(my===screenTok) fn(); }, ms)); }
 const wait = ms => new Promise(r => later(r, ms));
 function on(sel, fn){ const el = typeof sel==='string' ? scene.querySelector(sel) : sel; if (el) el.addEventListener('click', e => { audioInit(); sfx.click(); fn(e); }); }
@@ -403,7 +450,7 @@ function title(){
       ${runs().length ? '<button class="btn" id="teach" style="font-size:2.6cqh">Teacher screen</button>' : ''}
     </div>`);
   $('#capText').textContent = 'Put on your headphones, then press Start.';
-  on('#new', () => { clearSave(); S = newState(); pickBiz(); });
+  on('#new', () => { clearSave(); S = newState(); intro(); });
   on('#cont', () => { S = sv; resume(); });
   on('#teach', () => teacher(title));
   on('#fs', goFull);
@@ -421,9 +468,36 @@ function resume(){
   repair(); hud();
   if (S.phase==='night'){ nightScreen(); return; }
   const p = S.phase;
-  if (p==='pickBiz') pickBiz(); else if (p==='pickGoal') pickGoal();
+  if (p==='intro') intro(); else if (p==='pickBiz') pickBiz(); else if (p==='pickGoal') pickGoal();
   else if (p==='evening') evening(true); else if (p==='final') finalScreen(true);
   else startDay(true);
+}
+
+/* ================= intro story ================= */
+async function intro(){
+  S.phase='intro'; save();
+  const stroll = (n) => { const cast=['maya','leo','walt','rosa','june','omar','nana','ivy']; for(let i=0;i<n;i++) later(()=>{ const el=spawnWalker({who:cast[(i*3)%cast.length],type:'regular',want:'any'},{}); walkTo(el,-14,114,9); later(()=>el.remove(),9500); }, i*1300); };
+  const skip = `<button class="btn" id="skip" style="position:absolute;right:2%;top:3%;z-index:66;font-size:2.8cqh">Skip ▶▶</button>`;
+  const card = (html) => `<div class="panel intro">${html}</div>`;
+  const scenes = [
+    ['in_1', () => `<div class="bg" style="background-image:url(${art('citymap')})"></div><div class="ov"><h1>Maple City</h1></div>`],
+    ['in_2', () => `<div class="bg" style="background-image:url(${art('citymap')});filter:blur(3px) brightness(.7)"></div>${card(`<div class="k">PRODUCERS</div><div class="irow">${Object.keys(STREET).map(k=>`<div class="ipic" style="background-image:url(${art(STREET[k].bg)})"></div>`).join('')}</div><div class="t">sell goods or services</div>`)}`],
+    ['in_3', () => `<div class="bg" style="background-image:url(${art('funstreet')})"></div><div class="ptitle">CONSUMERS</div>`, 5],
+    ['in_4', () => `<div class="bg" style="background-image:url(${art('street_bakery')})"></div><div class="panel intro" style="top:20%;transform:translateX(-50%) rotate(-3deg)"><div class="t">🔑 Your shop!</div></div>`, 2],
+    ['in_5', () => `<div class="bg" style="background-image:url(${art('warehouse')});filter:blur(3px) brightness(.7)"></div>${card(`<div class="irow"><div class="istep"><div class="ipic c" style="background-image:url(${art('cookie_box')})"></div>Buy supplies</div><div class="istep"><div class="ipic c" style="background-image:url(${art('coin_stack')})"></div>Set prices</div><div class="istep"><div class="ipic r" style="background-image:url(${art('face_woman')})"></div>Serve customers</div></div><div class="t">7 days</div>`)}`],
+    ['in_6', () => `<div class="bg" style="background-image:url(${art('bank')});filter:blur(3px) brightness(.7)"></div>${card(`<div class="k">YOUR MISSION</div><div class="irow">${Object.keys(GOAL_ART).map(k=>`<div class="ipic c" style="background-image:url(${art(GOAL_ART[k])})"></div>`).join('')}</div><div class="t">Save up for something special</div>`)}`],
+    ['in_7', () => `<div class="bg" style="background-image:url(${art('citymap')})"></div><div class="ov"><h1>Ready?</h1></div>`]
+  ];
+  let my = 0;
+  for (const [line, html, walkers] of scenes){
+    my = screen(html() + skip); sfx.page();
+    on('#skip', () => pickBiz());
+    if (walkers) stroll(walkers);
+    const ok = await say([line]);
+    if (my !== screenTok || !ok) return;
+    await wait(350); if (my !== screenTok) return;
+  }
+  pickBiz();
 }
 
 /* ================= picking ================= */
@@ -435,7 +509,7 @@ function pickBiz(){
       <div class="pic" style="background-image:url(${art(STREET[k].bg)})"></div><div class="nm">${b.name}</div>
       <span class="tag ${b.kind}">${b.kind==='goods'?'Goods':'Services'}</span><div class="ds">${b.A.many[0].toUpperCase()+b.A.many.slice(1)} and ${b.B.many}</div></button>`;}).join('')}</div>
     <button class="btn go" id="ok" disabled>This one! ▶</button></div>`);
-  say(['t_welcome','t_pickbiz']);
+  say(['t_pickbiz']);
   scene.querySelectorAll('.card').forEach(c => on(c, () => { sel=c.dataset.k; scene.querySelectorAll('.card').forEach(x=>x.classList.toggle('sel',x===c));
     $('#ok').disabled=false; $('#ok').classList.add('pulse'); say(['biz_'+sel]); }));
   on('#ok', () => { if(!sel) return; S.biz=sel; save(); pickGoal(); });
@@ -663,7 +737,7 @@ async function shopDay(){
     <div id="boardHost">${boardHTML({A:S.plan.A.price,B:S.plan.B.price})}</div>
     ${shelfHTML(stock)}<div class="dusk" id="dusk"></div>`);
   if (S.helper){ const hp = spawnWalker({who:'helper', type:'regular', want:'any'}, {}); hp.classList.add('stop','flip'); hp.style.left=(st.door+8)+'%'; hp.style.zIndex=18; }
-  sfx.bell();
+  sfx.bell(); if (day===4) ambStart('rain'); if (day===7) ambStart('crowd');
   const intro = ['sh_open']; if (day===3) intro.push('sh_types'); if (S.doorBroken) intro.push('dy_door');
   await say(intro); if (my!==screenTok) return;
   const vis = result.visitors, n = vis.length;
@@ -672,7 +746,7 @@ async function shopDay(){
   const jarAdd = () => { const j=document.createElement('div'); j.className='jb'; j.style.bottom=(.3+jar*Math.min(.42, 15/Math.max(30,1)))+'cqh';
     j.style.transform=`rotate(${(Math.random()*24-12)|0}deg) translateX(${(Math.random()*2-1).toFixed(2)}cqh)`; const host=$('#jarbills'); if(host) host.appendChild(j); jar++; };
   vis.forEach((v, i) => later(() => {
-    const el = spawnWalker(v, {dog:true, tags: day>=3});
+    const el = spawnWalker(v, {dog:true, tags: day>=3}); sfx.walkup();
     const stopAt = door + ((i%3)-1)*2.2;
     walkTo(el, -14, stopAt, (stopAt+14)/speed);
     later(() => {
@@ -963,13 +1037,39 @@ function finalScreen(resumed){
     <div class="ftext">${me.reached?'You reached your goal!':'So close!'}<span class="big">$${me.saved}</span>saved for your ${g.name} ($${g.cost})
       <table class="runs"><tr><th>Game</th><th>Business</th><th>Goal</th><th>Saved</th><th>Reached?</th><th>Profit</th><th>⭐</th></tr>
         ${all.slice(-5).map((r,i,a)=>`<tr${i===a.length-1?' style="background:#fff3c4"':''}><td>${all.length-a.length+i+1}</td><td>${E.BUSINESSES[r.biz].name}</td><td>$${E.GOALS[r.goal].cost}</td><td>$${r.saved}</td><td>${r.reached?'✅':'—'}</td><td>$${r.profit}</td><td>${r.stars}</td></tr>`).join('')}</table>
-      <div style="display:flex;gap:2cqh"><button class="btn go pulse" id="again">Play again 🔁</button><button class="btn" id="teach">Teacher screen</button></div></div></div>`);
+      <div style="display:flex;gap:2cqh">${me.look ? `<button class="btn go pulse" id="again">Play again 🔁</button>` : `<button class="btn go pulse" id="look">Look back at my week ▶</button><button class="btn" id="again">Play again 🔁</button>`}<button class="btn" id="teach">Teacher screen</button></div></div></div>`);
   later(() => setGoalPic('fgp', pct), 600);
   if (me.reached){ sfx.fanfare(); const host=$('#fin'); for(let i=0;i<22;i++){ const c=document.createElement('div'); c.className='confetti'; c.textContent=['🎉','⭐','🪙','🎈'][i%4];
     c.style.left=(Math.random()*96)+'%'; c.style.animationDuration=(2.5+Math.random()*2.5)+'s'; c.style.animationDelay=(Math.random()*1.5)+'s'; host.appendChild(c);} }
   say([(me.reached?'fin_yes_':'fin_no_')+S.goal, 'fin_saved', {n:me.saved}, 'fin_again']);
-  on('#again', () => { clearSave(); S = newState(); hud(); pickBiz(); });
+  on('#again', () => { clearSave(); S = newState(); hud(); intro(); });
   on('#teach', () => teacher(() => finalScreen(true)));
+  on('#look', () => lookBack());
+}
+
+/* ================= look back at your week (debrief) ================= */
+async function lookBack(){
+  const all = runs(), me = all[all.length-1], look = {};
+  const frame = (title, inner) => screen(`<div class="bg" style="background-image:url(${art('citymap')});filter:blur(3px) brightness(.75)"></div>
+    <div id="report" class="panel"><h2>${title}</h2><div class="rstep" id="lb">${inner}<button class="btn go rnext hide" id="lbnext">Next ▶</button></div></div>`);
+  const next = () => new Promise(r => { const b=$('#lbnext'); b.classList.remove('hide'); b.classList.add('pulse'); on(b, () => r()); });
+  const days = () => `<div style="display:flex;gap:1.2cqh;width:100%">${me.log.map(d=>`<button class="lbday" data-d="${d.day}"><img src="${art(EV_ART[d.day])}" alt="">Day ${d.day}<div class="p" style="color:${d.profit<0?'#c8432a':'#16794a'}">${d.profit<0?'−':''}$${Math.abs(d.profit)}</div></button>`).join('')}</div>`;
+  const pickDay = (key) => new Promise(r => scene.querySelectorAll('.lbday').forEach(b => on(b, () => { scene.querySelectorAll('.lbday').forEach(x=>x.classList.toggle('sel',x===b)); look[key]=+b.dataset.d; r(); })));
+  let my = frame('Look back: your best day', days()); say(['db_1']); await pickDay('best'); await next(); if (my!==screenTok) return;
+  my = frame('Look back: your hardest day', days()); say(['db_2']); await pickDay('hard'); await next(); if (my!==screenTok) return;
+  const pics = [['warehouse','warehouse','Buying supplies',true],['shop',STREET[S.biz].bg,'Selling in my shop',false],['fun','funstreet','Buying a treat',true]];
+  my = frame('Producer and consumer', `<div style="display:flex;gap:2.4cqh">${pics.map(p=>`<button class="lbpic" data-k="${p[0]}" data-c="${p[3]?1:0}"><div class="pic" style="background-image:url(${art(p[1])})"></div>${p[2]}<span class="ck">${p[3]?'✅':''}</span></button>`).join('')}</div>`);
+  say(['db_3']);
+  await new Promise(r => scene.querySelectorAll('.lbpic').forEach(b => on(b, () => { scene.querySelectorAll('.lbpic').forEach(x=>{ x.classList.toggle('sel',x===b); x.classList.add('show'); }); look.consumer=b.dataset.k; sfx.pop(); r(); })));
+  await next(); if (my!==screenTok) return;
+  const treats = me.log.filter(d=>d.want).length, saved = me.log.reduce((a,d)=>a+(d.saved||0),0);
+  my = frame('Opportunity cost', `<div style="display:flex;gap:5cqh;align-items:center;font-size:3.4cqh;font-weight:800;text-align:center">
+    <div>${goalPic('lbg', Math.min(100, me.saved/G().cost*100))}You saved $${saved}</div><div style="font-size:8cqh">⇄</div>
+    <div><div class="ipic c" style="margin:0 auto 1cqh;background-image:url(${art('want_icecream')})"></div>You bought ${treats} treat${treats===1?'':'s'}</div></div>`);
+  $('#lbnext').classList.remove('hide'); await say(['db_4']); await next(); if (my!==screenTok) return;
+  my = frame('Next time', `<div style="font-size:12cqh">💡</div>`);
+  $('#lbnext').classList.remove('hide'); $('#lbnext').textContent='Done ✔'; say(['db_5']); await next(); if (my!==screenTok) return;
+  me.look = look; saveRuns(all); finalScreen(true);
 }
 
 /* ================= teacher screen ================= */
@@ -977,11 +1077,12 @@ function teacher(backTo){
   hush(); const all = runs();
   const el = document.createElement('div'); el.id='teacher';
   const outs = d => ['buy','pricey','soldout','line','door'].map(k=>d.counts&&d.counts[k]?`${({buy:'bought',pricey:'too pricey',soldout:'sold out',line:'line',door:'door'})[k]} ${d.counts[k]}`:'').filter(Boolean).join(', ');
-  el.innerHTML = `<button class="btn" id="tback">◀ Back</button><h1>Teacher screen</h1>
+  el.innerHTML = `<button class="btn" id="tback">◀ Back</button> <button class="btn gold" id="tclass">📽️ Class discussion (for the projector)</button><h1>Teacher screen</h1>
     <p>Saved only on this Chromebook. Nothing is sent anywhere. Newest game first.</p>
     ${all.length ? all.slice().reverse().map((r,ri)=>{ const bz=E.BUSINESSES[r.biz]; const mx=Math.max(5,...r.log.map(d=>Math.abs(d.profit)));
       return `<h2>Game ${all.length-ri}: ${bz.name} (${bz.kind}) · goal ${E.GOALS[r.goal].name} $${E.GOALS[r.goal].cost} · saved $${r.saved} ${r.reached?'✅':'(not reached)'}</h2>
       <div>Total profit $${r.profit} · stars ${r.stars}/21 · bank loans ${r.loans} · permit ${r.permitLate?'paid late':'on time'} · sign ${r.sign?'yes':'no'} · window ${r.window?'yes':'no'}</div>
+      ${r.look ? `<div>Look back: best day picked: ${r.look.best||'—'} · hardest day picked: ${r.look.hard||'—'} · "when were you a consumer?": ${({warehouse:'buying supplies ✓',fun:'buying a treat ✓',shop:'selling in my shop ✗'})[r.look.consumer]||'—'}</div>` : '<div>Look back: not done</div>'}
       <div class="tgraph">${r.log.map(d=>`<div class="${d.profit<0?'neg':''}" style="height:${Math.abs(d.profit)/mx*100}%"><span>${d.profit<0?'−':''}$${Math.abs(d.profit)}</span></div>`).join('')}</div>
       <table><tr><th>Day</th><th>Event</th><th>Bought</th><th>Quality</th><th>Price</th><th>Helper</th><th>Customers</th><th>Money in</th><th>Money out</th><th>Profit</th><th>Stars</th><th>Saved</th><th class="l">Evening and notes</th></tr>
       ${r.log.map(d=>`<tr><td>${d.day}</td><td class="l">${E.EVENTS[d.day].title}</td><td>${d.plan.A.buy}${d.day>=3?' + '+d.plan.B.buy:''}</td><td>${d.day>=4?d.plan.A.quality+(d.day>=3?' / '+d.plan.B.quality:''):'basic'}</td>
@@ -991,6 +1092,15 @@ function teacher(backTo){
     <button class="btn" id="twipe" style="font-size:2.4cqh">Clear all saved games on this Chromebook</button>`;
   stage.appendChild(el);
   el.querySelector('#tback').onclick = () => { el.remove(); backTo(); };
+  el.querySelector('#tclass').onclick = () => {
+    const CLASSQ = ["Which day did you make the most profit? What was different that day?","Which day was hardest? What would you change?","You were a producer and a consumer this week. When were you a consumer?",LINES.db_4,LINES.db_5];
+    const d = document.createElement('div'); d.id='teacher'; d.style.zIndex=95;
+    d.innerHTML = `<button class="btn" id="cback">◀ Back</button><h1 style="font-size:7cqh;margin-top:2cqh">Look back at your week</h1>
+      ${['db_1','db_2','db_3','db_4','db_5'].map((k,i)=>`<div style="display:flex;gap:2cqh;align-items:center;margin:2.4cqh 0;font-size:4.6cqh;font-weight:700;line-height:1.15"><button class="btn gold" data-k="${k}" style="flex:none">🔊</button><span>${i+1}. ${CLASSQ[i]}</span></div>`).join('')}`;
+    stage.appendChild(d);
+    d.querySelector('#cback').onclick = () => { hush(); d.remove(); };
+    d.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { audioInit(); say([b.dataset.k]); });
+  };
   el.querySelector('#twipe').onclick = () => { saveRuns([]); clearSave(); el.remove(); title(); };
 }
 
