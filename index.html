@@ -32,6 +32,10 @@ button{font:inherit;cursor:pointer;color:inherit}
 #hGoalBar div{height:100%;background:linear-gradient(90deg,#5cc985,#ffd86b);width:0;transition:width 1s}
 #hMute{margin-left:auto;font-size:3.4cqh;padding:0 1.6cqh;cursor:pointer}
 /* ---------- caption ---------- */
+#stage.locked #scene button,#stage.locked #scene input{cursor:wait}
+#stage.locked #scene .btn,#stage.locked #scene .qual button{opacity:.45;filter:saturate(.3);animation:none}
+#stage.locked #scene input{pointer-events:none;opacity:.5}
+#stage.locked #scene .bldg.glow{animation:none}
 #cap{position:absolute;left:0;right:0;bottom:0;background:#fffffff2;border-top:.5cqh solid #13232c;font-size:3.3cqh;font-weight:700;line-height:1.2;
   padding:.9cqh 2cqh;min-height:8.5%;display:flex;align-items:center;gap:1.6cqh;z-index:80}
 #capBtn{flex:none;font-size:3cqh;width:6.4cqh;height:6.4cqh;border-radius:50%;border:.4cqh solid #13232c;background:#ffcf3f;box-shadow:0 .35cqh 0 #13232c}
@@ -136,6 +140,7 @@ input[type=range]::-moz-range-thumb{width:5cqh;height:5cqh;border-radius:50%;bac
 .walker.talk .tags{opacity:0}
 .walker.flip .tags{transform:translateX(-50%) scaleX(-1)}
 .tagi{width:4.4cqh;height:4.4cqh;border-radius:50%;background:#fff center/72% no-repeat;border:.3cqh solid #13232c;font-size:2.4cqh;display:flex;align-items:center;justify-content:center}
+.helptag{position:absolute;bottom:101%;left:50%;transform:translateX(-50%) scaleX(-1);background:#ffcf3f;border:.35cqh solid #13232c;border-radius:1.4cqh;padding:0 1.2cqh;font-size:2.4cqh;font-weight:800;white-space:nowrap}
 .rain{position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(105deg,transparent 46%,#9cc3dcaa 47%,#9cc3dcaa 53%,transparent 54%);background-size:2.6cqh 4.6cqh;animation:rain .45s linear infinite;z-index:30}
 @keyframes rain{to{background-position:-2.6cqh 4.6cqh}}
 .raintint{position:absolute;inset:0;background:#3a4a5a66;pointer-events:none;z-index:4}
@@ -369,11 +374,19 @@ function ambStop(){ if(!amb) return; const a=amb; amb=null; try{ a.g.gain.cancel
 
 /* ================= narrator =================
    say() takes line ids and {n:amount} parts, plays the recorded clips in order and shows the words as captions. */
-let sayToken = 0, curAudio = null, lastSay = [];
+let sayToken = 0, curAudio = null, lastSay = [], lastOpt = null;
+/* While the narrator reads instructions, buttons and sliders are locked so the line can't be skipped.
+   The daily report is the exception (reportMode), and so are slider read-outs like "14 dollars". */
+let locked = false, reportMode = false;
+function setLock(v){ locked = v; stage.classList.toggle('locked', v); }
 const FAST = location.hash === '#fast';   // automated testing only: skip waiting for audio
 function capText(parts){ return parts.map(p => typeof p==='string' ? (LINES[p]||'') : (LINES['d'+Math.max(0,Math.min(200,p.n))]||('$'+p.n))).join(' '); }
-function say(parts){
-  parts = parts.filter(Boolean); lastSay = parts; const my = ++sayToken;
+function say(parts, opt){
+  parts = parts.filter(Boolean); opt = opt || {};
+  const soft = opt.soft || (parts.length > 0 && parts.every(p => typeof p !== 'string'));
+  if (soft && locked) return Promise.resolve(false);          // never let a read-out cut off an instruction
+  const lock = !FAST && !soft && !reportMode && opt.lock !== false && parts.length > 0;
+  lastSay = parts; lastOpt = opt; const my = ++sayToken; setLock(lock);
   if (curAudio){ curAudio.pause(); curAudio = null; }
   try{ speechSynthesis.cancel(); }catch(e){}
   $('#capText').textContent = capText(parts);
@@ -385,7 +398,7 @@ function say(parts){
       const id = typeof p==='string' ? p : 'd'+Math.max(0,Math.min(200,p.n));
       await new Promise(res => {
         if (FAST){ setTimeout(res, 40); return; }
-        if (!soundOn){ setTimeout(res, 250); return; }
+        if (!soundOn){ setTimeout(res, lock ? Math.max(1500, capText([p]).length*55) : 250); return; }   // muted: still hold for reading time
         const a = new Audio(`audio/n/${id}.mp3`); curAudio = a;
         let done=false; const fin=()=>{ if(!done){done=true; res();} };
         /* Only fall back to the built-in voice if this line is still the current one. A clip that was
@@ -396,7 +409,7 @@ function say(parts){
         setTimeout(fin, 30000);
       });
     }
-    if (my === sayToken){ $('#capBtn').classList.remove('talking'); music.volume = MUSIC_VOL; }
+    if (my === sayToken){ $('#capBtn').classList.remove('talking'); music.volume = MUSIC_VOL; setLock(false); }
     return my === sayToken;
   })();
 }
@@ -410,18 +423,18 @@ function fallbackSpeak(p, fin){
     setTimeout(fin, 1500 + text.length*90);
   }catch(e){ setTimeout(fin, 1200); }
 }
-function hush(){ try{ speechSynthesis.cancel(); }catch(e){} sayToken++; if(curAudio){curAudio.pause();curAudio=null;} $('#capBtn').classList.remove('talking'); music.volume=MUSIC_VOL; }
-$('#capBtn').onclick = () => { audioInit(); if (lastSay.length) say(lastSay.slice()); };
+function hush(){ try{ speechSynthesis.cancel(); }catch(e){} setLock(false); sayToken++; if(curAudio){curAudio.pause();curAudio=null;} $('#capBtn').classList.remove('talking'); music.volume=MUSIC_VOL; }
+$('#capBtn').onclick = () => { audioInit(); if (lastSay.length && !locked) say(lastSay.slice(), lastOpt); };
 function goFull(){ try{ const el=document.documentElement; (el.requestFullscreen||el.webkitRequestFullscreen).call(el).catch(()=>{}); }catch(e){} }
 $('#hFull').onclick = () => { if (document.fullscreenElement) document.exitFullscreen().catch(()=>{}); else goFull(); };
-$('#hMute').onclick = () => { soundOn=!soundOn; $('#hMute').textContent = soundOn?'🔊':'🔇'; if(!soundOn){ hush(); music.pause(); ambStop(); } else { audioInit(); } };
+$('#hMute').onclick = () => { soundOn=!soundOn; $('#hMute').textContent = soundOn?'🔊':'🔇'; if(!soundOn){ const was = locked, again = lastSay.slice(), o = lastOpt; hush(); music.pause(); ambStop(); if (was) say(again, o); } else { audioInit(); } };
 
 /* ================= helpers ================= */
 let screenTok = 0, timers = [];
-function screen(html){ ambStop(); screenTok++; timers.forEach(clearTimeout); timers=[]; scene.innerHTML = html; return screenTok; }
+function screen(html){ ambStop(); reportMode = false; screenTok++; timers.forEach(clearTimeout); timers=[]; scene.innerHTML = html; return screenTok; }
 function later(fn, ms){ const my=screenTok; timers.push(setTimeout(()=>{ if(my===screenTok) fn(); }, ms)); }
 const wait = ms => new Promise(r => later(r, ms));
-function on(sel, fn){ const el = typeof sel==='string' ? scene.querySelector(sel) : sel; if (el) el.addEventListener('click', e => { audioInit(); sfx.click(); fn(e); }); }
+function on(sel, fn){ const el = typeof sel==='string' ? scene.querySelector(sel) : sel; if (el) el.addEventListener('click', e => { audioInit(); if (locked) return; sfx.click(); fn(e); }); }
 function bump(el){ if(!el) return; el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
 function pl(n, one, many){ return n===1 ? one : many; }
 function hud(){
@@ -481,7 +494,7 @@ function resume(){
 async function intro(){
   S.phase='intro'; save();
   const stroll = (n) => { const cast=['maya','leo','walt','rosa','june','omar','nana','ivy']; for(let i=0;i<n;i++) later(()=>{ const el=spawnWalker({who:cast[(i*3)%cast.length],type:'regular',want:'any'},{}); walkTo(el,-14,114,9); later(()=>el.remove(),9500); }, i*1300); };
-  const skip = `<button class="btn" id="skip" style="position:absolute;right:2%;top:3%;z-index:66;font-size:2.8cqh">Skip ▶▶</button>`;
+  const skip = '';
   const card = (html) => `<div class="panel intro">${html}</div>`;
   const scenes = [
     ['in_1', () => `<div class="bg" style="background-image:url(${art('citymap')})"></div><div class="ov"><h1>Maple City</h1></div>`],
@@ -495,7 +508,6 @@ async function intro(){
   let my = 0;
   for (const [line, html, walkers] of scenes){
     my = screen(html() + skip); sfx.page();
-    on('#skip', () => pickBiz());
     if (walkers) stroll(walkers);
     const ok = await say([line]);
     if (my !== screenTok || !ok) return;
@@ -621,7 +633,7 @@ function warehouse(){
   scene.querySelectorAll('.prow').forEach(r => {
     const k = r.dataset.k, sl = r.querySelector('input');
     sl.addEventListener('input', () => { q[k] = +sl.value; draw(); });
-    sl.addEventListener('change', () => { const c=costNow(); if (c.cost > S.cash) say(['wh_toomuch']); else say([{n:c.cost}]); });
+    sl.addEventListener('change', () => { const c=costNow(); if (c.cost > S.cash) say(['wh_toomuch'], {soft:true}); else say([{n:c.cost}]); });
     r.querySelectorAll('.qual button').forEach(bt => on(bt, () => { qual[k]=bt.dataset.q; r.querySelectorAll('.qual button').forEach(x=>x.classList.toggle('on',x===bt)); draw(); say([{n:costNow().cost}]); }));
   });
   draw();
@@ -740,7 +752,8 @@ async function shopDay(){
     ${day===6?`<div class="panel rivalcard"><img src="${art('ev_rival')}" alt="">New shop!</div>`:''}
     <div id="boardHost">${boardHTML({A:S.plan.A.price,B:S.plan.B.price})}</div>
     ${shelfHTML(stock)}<div class="dusk" id="dusk"></div>`);
-  if (S.helper){ const hp = spawnWalker({who:'helper', type:'regular', want:'any'}, {}); hp.classList.add('stop','flip'); hp.style.left=(st.door+8)+'%'; hp.style.zIndex=18; }
+  if (S.helper){ const hp = spawnWalker({who:'helper', type:'regular', want:'any'}, {}); hp.classList.add('stop','flip'); hp.style.left='46%'; hp.style.bottom='14%'; hp.style.zIndex=8;
+    const tg=document.createElement('div'); tg.className='helptag'; tg.textContent='My helper'; hp.appendChild(tg); }
   sfx.bell(); if (day===4) ambStart('rain'); if (day===7) ambStart('crowd');
   const intro = ['sh_open']; if (day===3) intro.push('sh_types'); if (S.doorBroken) intro.push('dy_door');
   await say(intro); if (my!==screenTok) return;
@@ -806,7 +819,10 @@ function V2(base){ return S.day <= 2 ? base : base + '_b'; }
 async function report(){
   hud(); const T = S.today, b = B();
   const my = screen(`${streetLayers()}<div class="dusk" style="opacity:1"></div>
-    <div id="report" class="panel"><h2 id="rtitle"></h2><div class="rstep" id="rbody"></div></div>`);
+    <div id="report" class="panel"><h2 id="rtitle"></h2><div class="rstep" id="rbody"></div></div>
+    <button class="btn" id="rskip" style="position:absolute;right:3.6%;top:10.2%;z-index:57;font-size:2.4cqh;padding:.2cqh 1.6cqh">Skip report ▶▶</button>`);
+  reportMode = true; setLock(false);
+  on('#rskip', () => { hush(); S.phase = 'evening'; S.eveningFresh = true; save(); evening(false); });
   const next = () => new Promise(r => { const bt=document.createElement('button'); bt.className='btn go pulse rnext'; bt.textContent='Next ▶'; $('#rbody').appendChild(bt); on(bt, () => r()); });
   /* 1. money in - money out = profit */
   $('#rtitle').textContent = 'Closing time: count your money';
@@ -1103,7 +1119,7 @@ function teacher(backTo){
       ${['db_1','db_2','db_3','db_4','db_5'].map((k,i)=>`<div style="display:flex;gap:2cqh;align-items:center;margin:2.4cqh 0;font-size:4.6cqh;font-weight:700;line-height:1.15"><button class="btn gold" data-k="${k}" style="flex:none">🔊</button><span>${i+1}. ${CLASSQ[i]}</span></div>`).join('')}`;
     stage.appendChild(d);
     d.querySelector('#cback').onclick = () => { hush(); d.remove(); };
-    d.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { audioInit(); say([b.dataset.k]); });
+    d.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { audioInit(); say([b.dataset.k], {lock:false}); });
   };
   el.querySelector('#twipe').onclick = () => { saveRuns([]); clearSave(); el.remove(); title(); };
 }
